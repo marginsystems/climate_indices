@@ -119,15 +119,27 @@ the file-reading routines `GetTemp`/`GetPrecip`/`GetParam`/`CalcThornI`, which
 
 | Output | Source |
 |---|---|
-| Z-index | `vals_mat(n, 8)` |
+| Z-index | `vals_mat(n, 8)` on the standard path; `vals_mat(n+1, 8)` on the self-calibrating path (row offset — see below) |
 | PDSI | `vals_mat(n, 13)` |
 | PHDI | `vals_mat(n, 14)` |
 | PMDI (WPLM) | `vals_mat(n, 15)` |
 
 Column 8 is rewritten by every `CalcX()` call, and `Calibrate()` ends by calling `CalcX()`.
 After the three `Calibrate()` passes, column 8 therefore holds the **final rescaled** Z-index,
-which is the self-calibrated Z-index we want. Columns 13–15 are written by
-`Rext_output_X()`, called once at the very end.
+which is the self-calibrated Z-index we want — but on the self-calibrating path it lands one
+row high (see the row-offset note below). Columns 13–15 are written by
+`Rext_output_X()`, called once at the very end with its own sequential counter, so those
+three columns are correct at row `n` on both paths.
+
+**Z-index row offset on the self-calibrating path.** `CalcOrigK` (standard path) converts the
+period index to 0-based, but `CalcZ` (self-calibrating path) passes the 1-based month from
+`vals_mat` column 1 straight through. Since `CalcOneX` indexes with `n = (year-1)*12 +
+period_number`, every self-calibrating write to columns 8–12 lands one row high, and the
+final period writes one row past the end of the matrix. The harness compensates by allocating
+`vals_mat` with a slack row and reading column 8 at row `n+1` in self-calibrating mode, so the
+final period's value is preserved rather than overflowing; the standard path reads it at row
+`n`. Only the Z-index is read from columns 8–12, so only `sczindex.npy` is affected;
+PDSI/PHDI/PMDI are correct at row `n` on both paths.
 
 Duration factors come from `Rext_out_params()`: `wetm`, `drym`, `wetb`, `dryb` at indices
 0–3. Note the reference orders these `wetm, drym, wetb, dryb`; the committed array is

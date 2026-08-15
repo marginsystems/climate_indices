@@ -139,9 +139,11 @@ Expected: a single `>`-only added hunk, no `<` lines.
    Wrap all of this in `try { ... } catch (const std::exception& e) { fprintf(stderr, ...); return 4; }` so a shimmed `Rf_error` becomes a nonzero exit rather than an abort.
 5. Write the output file:
    - Line 1: `DURFACT <wetm> <wetb> <drym> <dryb>` — from `PDSI.Rext_out_params()`, whose indices are `0=wetm, 1=drym, 2=wetb, 3=dryb`. **Reorder** to `wetm, wetb, drym, dryb` on output.
-   - Next `n_values` lines: `<Z> <PDSI> <PHDI> <PMDI>` from `vals_mat(n, 8)`, `(n, 13)`, `(n, 14)`, `(n, 15)`.
+   - Next `n_values` lines: `<Z> <PDSI> <PHDI> <PMDI>`. PDSI/PHDI/PMDI come from `vals_mat(n, 13)`, `(n, 14)`, `(n, 15)` — `Rext_output_X()` writes those with its own sequential counter, so row `n` is correct on both paths. `<Z>` comes from column 8: `vals_mat(n, 8)` in `--std` mode, but the SC-path row offset below applies in `--sc` mode.
    - Every double printed with `%.17g`, space-separated.
 6. `return 0`.
+
+**SC-path off-by-one on column 8.** `CalcOrigK` (standard path) converts the period index to 0-based, but `CalcZ` (self-calibrating path) passes the 1-based month from `vals_mat` column 1 straight to `CalcOneX`. Since `CalcOneX` indexes with `n = (year-1)*12 + period_number`, every self-calibrating write to columns 8–12 lands one row high, and the final period writes one row past the end of the matrix. Compensate by ensuring `vals_mat` has a slack row (one past the nominal record length) and, in `--sc` mode, reading `<Z>` from `vals_mat(n+1, 8)` — the final period's value lands in the slack row and is preserved rather than lost. In `--std` mode, read `vals_mat(n, 8)`. Only the Z-index is read from columns 8–12, so only `sczindex.npy` is affected; PDSI/PHDI/PMDI are correct at row `n` on both paths.
 
 Note that `vals_mat` and `Rext_out_params()` are public members of `pdsi`, so no further accessor is needed.
 
