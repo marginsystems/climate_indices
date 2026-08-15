@@ -103,28 +103,38 @@ class TestProvenanceSchema:
 class TestProvenanceChecksum:
     """Validate that checksums match actual data files."""
 
-    def test_palmer_checksum_matches(self) -> None:
-        """Verify Palmer fixture checksum matches provenance.json.
+    # Maps each provenance.json to the directory whose .npy contents its
+    # checksum covers, computed per the protocol in tests/fixture/README.md
+    # (concatenated sorted file contents, e.g. cat $(ls *.npy | sort)).
+    CHECKSUM_TARGETS = (
+        (FIXTURE_DIR / "palmer" / "provenance.json", FIXTURE_DIR / "palmer" / "0101"),
+        (FIXTURE_DIR / "nclimdiv" / "provenance.json", FIXTURE_DIR / "nclimdiv"),
+    )
 
-        The checksum in the Palmer provenance file is computed from
-        division 0101 only (the reference subset for validation).
+    @pytest.mark.parametrize(
+        "provenance_path,data_dir",
+        CHECKSUM_TARGETS,
+        ids=[str(p.parent.relative_to(FIXTURE_DIR)) for p, _ in CHECKSUM_TARGETS],
+    )
+    def test_checksum_matches(self, provenance_path: Path, data_dir: Path) -> None:
+        """Verify fixture checksum matches provenance.json.
+
+        The Palmer checksum covers division 0101 only (the reference subset
+        for validation); the nClimDiv checksum covers all four .npy files.
         """
-        provenance_path = FIXTURE_DIR / "palmer" / "provenance.json"
         if not provenance_path.exists():
-            pytest.skip("Palmer provenance.json not yet created")
+            pytest.skip(f"{provenance_path.relative_to(FIXTURE_DIR)} not yet created")
 
         with provenance_path.open() as f:
             provenance = json.load(f)
 
         expected_checksum = provenance["checksum_sha256"]
 
-        # compute actual checksum from division 0101
-        division_dir = FIXTURE_DIR / "palmer" / "0101"
-        assert division_dir.exists(), "Palmer division 0101 fixture missing"
+        assert data_dir.exists(), f"Fixture data directory missing: {data_dir}"
 
-        actual_checksum = _compute_checksum_for_division(division_dir)
+        actual_checksum = _compute_checksum_for_division(data_dir)
         assert actual_checksum == expected_checksum, (
-            f"Palmer fixture checksum mismatch. "
+            f"Fixture checksum mismatch for {data_dir.relative_to(FIXTURE_DIR)}. "
             f"Expected: {expected_checksum}, "
             f"Actual: {actual_checksum}. "
             f"If the fixture data was intentionally updated, "
